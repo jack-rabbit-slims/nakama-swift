@@ -16,6 +16,10 @@
  */
 
 import Foundation
+#if canImport(FoundationNetworking)
+// URLSession and its WebSocket task live in FoundationNetworking off Apple platforms.
+import FoundationNetworking
+#endif
 import NIO
 import Logging
 
