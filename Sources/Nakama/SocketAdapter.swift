@@ -86,15 +86,36 @@ public final class SocketAdapter: NSObject, URLSessionWebSocketDelegate, SocketA
         self.isConnecting = false
     }
     
+    #if canImport(FoundationNetworking)
+    /// swift-corelibs-foundation makes and resumes a task with a `sync` onto one
+    /// queue all URLSessions share, and libcurl holds that queue when a request
+    /// ends while its host name is still being looked up: until the lookup
+    /// returns, tens of seconds on a dead connection. So the task is only touched
+    /// here, in call order, and the caller (often the main thread) never waits.
+    private let taskQueue = DispatchQueue(label: "nakama.socket-adapter")
+    #endif
+    
+    private func onTaskQueue(_ work: @escaping () -> Void) {
+        #if canImport(FoundationNetworking)
+        self.taskQueue.async(execute: work)
+        #else
+        work()
+        #endif
+    }
+    
     public func connect(url: URL) {
-        let session = URLSession(configuration: .default, delegate: self, delegateQueue: OperationQueue())
-        self.wsTask = session.webSocketTask(with: url)
         self.isConnecting = true
-        self.wsTask!.resume()
+        onTaskQueue {
+            let session = URLSession(configuration: .default, delegate: self, delegateQueue: OperationQueue())
+            self.wsTask = session.webSocketTask(with: url)
+            self.wsTask!.resume()
+        }
     }
     
     public func disconnect() {
-        self.wsTask?.cancel(with: .goingAway, reason: nil)
+        onTaskQueue {
+            self.wsTask?.cancel(with: .goingAway, reason: nil)
+        }
     }
     
     func ping() {
@@ -141,10 +162,12 @@ public final class SocketAdapter: NSObject, URLSessionWebSocketDelegate, SocketA
     }
     
     public func send(data: Data) {
-        self.wsTask?.send(.data(data)) { (error: Error?) in
-            if (error != nil) {
-                self.logger?.error("Failed to send message with error: \(error!)")
-                self.onError?(error!)
+        onTaskQueue {
+            self.wsTask?.send(.data(data)) { (error: Error?) in
+                if (error != nil) {
+                    self.logger?.error("Failed to send message with error: \(error!)")
+                    self.onError?(error!)
+                }
             }
         }
     }
