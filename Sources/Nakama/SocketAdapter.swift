@@ -155,6 +155,12 @@ public final class SocketAdapter: NSObject, URLSessionWebSocketDelegate, SocketA
         case .failure(let error):
             self.onError?(error)
             self.logger?.error("Socket logger received error: \(error)")
+            #if canImport(FoundationNetworking)
+            // Nothing more arrives after a failed receive. The task here stays
+            // `running` until the connection itself ends, so asking again would
+            // fail again at once, in a loop, for as long as a dead link lasts.
+            return
+            #endif
         }
         
         self.receive()
