@@ -113,6 +113,7 @@ public final class SocketAdapter: NSObject, URLSessionWebSocketDelegate, SocketA
     }
     
     public func disconnect() {
+        self.isConnecting = false
         onTaskQueue {
             self.wsTask?.cancel(with: .goingAway, reason: nil)
         }
@@ -185,6 +186,15 @@ public final class SocketAdapter: NSObject, URLSessionWebSocketDelegate, SocketA
         self.onConnect?()
         self.receive()
         self.ping()
+    }
+    
+    /// A connection that never opened (no route, no DNS answer, refused, a failed
+    /// TLS handshake or upgrade) ends here and nowhere else. An open socket's
+    /// end arrives through `receive` and `didCloseWith`.
+    public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard self.isConnecting else { return }
+        self.isConnecting = false
+        self.onError?(error ?? URLError(.badServerResponse))
     }
     
     public func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
